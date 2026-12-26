@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Color wheel and picker</title>
+<meta name="claude:search" content="A color wheel and image eyedropper. Pick a color with a hue ring and shade disc, or sample one from a photo, then copy its HEX, RGB, HSL, HSV, CMYK or OKLCH code and see its closest name.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9e9e9;--card:#fff;--ink:#181818;--mute:#666;--line:#d4d4d4;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1c1c1c;--card:#282828;--ink:#f1f1f1;--mute:#aaa;--line:#404040;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1c1c1c;--card:#282828;--ink:#f1f1f1;--mute:#aaa;--line:#404040;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px Manrope,system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:16px}
+nav{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:99px}
+button,.file{font:600 15px Manrope,system-ui,sans-serif;color:var(--ink);background:none;border:0;cursor:pointer}
+nav{position:relative}nav button{position:relative;z-index:1;flex:1;padding:9px;border-radius:99px}
+#pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 16px)/3);border-radius:99px;background:var(--card)}
+#view{overflow:hidden;transition:height .3s}#track{display:flex;align-items:flex-start}#track section{flex:0 0 100%;min-width:0;display:flow-root}
+#track,#pill{transition:transform .3s cubic-bezier(.2,.8,.2,1)}.drag #track,.drag #pill{transition:none}
+html,body{touch-action:pan-y pinch-zoom;overflow-x:hidden}body{min-height:100vh}main{user-select:none;-webkit-user-select:none}input{user-select:text;-webkit-user-select:text}
+h2{font-size:15px;margin:18px 0 8px}.chips{display:flex;gap:6px}.chips:empty::after{content:attr(data-empty);color:var(--mute)}
+.chips button{flex:1;max-width:60px;min-width:0;height:44px;border-radius:10px;border:1px solid var(--line)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 12px;font-size:13px;margin:8px 4px 0 0}
+#demo{padding:14px;border-radius:12px;border:1px solid var(--line);font-size:18px}
+#sw{justify-content:space-between;gap:10px}#save{flex:none;background:#fff;color:#000;border-radius:8px;padding:8px 12px;font-size:13px;border:1px solid #0004}
+@media(prefers-reduced-motion:reduce){#view,#track,#pill{transition:none}}
+*{-webkit-tap-highlight-color:transparent}button:focus:not(:focus-visible),canvas:focus:not(:focus-visible){outline:0}
+.wrap{position:relative;margin:16px 0;user-select:none;-webkit-user-select:none}
+#wheel{display:block;width:100%;aspect-ratio:1;touch-action:none;cursor:crosshair;border-radius:50%}
+.dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #0006,0 2px 6px #0006;pointer-events:none}
+.file{display:block;text-align:center;background:var(--card);padding:14px;border-radius:12px;margin:16px 0}
+.file:focus-within{outline:2px solid var(--ink)}.file input{position:absolute;opacity:0;width:1px;height:1px}
+.box{position:relative;margin-bottom:16px}
+#img{display:block;max-width:100%;margin:auto;touch-action:none;cursor:crosshair;border-radius:8px}
+#loupe{position:absolute;width:96px;height:96px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 1px #000;pointer-events:none;image-rendering:pixelated}
+#sw{height:110px;border-radius:18px 18px 0 0;border:1px solid var(--line);border-bottom:0;display:flex;align-items:flex-end;padding:14px 18px}
+#name{font-size:26px;font-weight:800;line-height:1.15}
+#list{background:var(--card);border-radius:0 0 18px 18px;padding:4px 18px}
+.row{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:11px 0}.row:last-child{border:0}
+.row b{width:54px;color:var(--mute);font-weight:600;font-size:13px}
+.row input{flex:1;min-width:0;background:none;border:0;color:var(--ink);font:600 15px Manrope,system-ui,sans-serif}
+.row button{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-width:66px}
+</style></head><body><main>
+<nav role="tablist"><span id="pill"></span><button role="tab" id="t0" aria-selected="true">Color wheel</button><button role="tab" id="t1" aria-selected="false">From image</button><button role="tab" id="t2" aria-selected="false">Palette</button></nav>
+<div id="view"><div id="track"><section id="p0"><div class="wrap"><canvas id="wheel" tabindex="0" aria-label="Color wheel. Left and right arrows change hue, up and down change brightness, or type a HEX code below."></canvas><div class="dot" id="hd"></div><div class="dot" id="sd"></div></div></section>
+<section id="p1">
+<label class="file">Choose an image<input type="file" id="file" accept="image/*"></label>
+<div class="box"><canvas id="img" hidden></canvas><canvas id="loupe" width="11" height="11" hidden></canvas></div>
+<p id="hint" style="color:var(--mute);text-align:center">Choose or paste an image, then drag across it to pick a color.</p>
+<div id="auto" hidden><h2>Main colors in this image</h2><div class="chips" id="main"></div></div>
+</section>
+<section id="p2">
+<h2>Saved swatches</h2><div class="chips" id="saved" style="flex-wrap:wrap" data-empty="Tap Save color to start a palette."></div><button class="btn" id="all">Copy all</button>
+<h2>Recent picks</h2><div class="chips" id="recent"></div>
+<h2>Complementary</h2><div class="chips" id="comp"></div>
+<h2>Analogous</h2><div class="chips" id="ana"></div>
+<h2>Triadic</h2><div class="chips" id="tri"></div>
+<h2>Shades and tints</h2><div class="chips" id="shades"></div>
+<h2>Contrast checker</h2><div id="demo">Can you read this text?</div><p id="ratio" aria-live="polite"></p><button class="btn" id="fg">Use current color for text</button><button class="btn" id="bg">Use it for background</button>
+</section></div></div>
+<div id="sw"><div id="name" aria-live="polite"></div><button id="save">Save color</button></div>
+<div id="list"></div>
+</main>
+<script>
+const $=i=>document.getElementById(i),cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+let h=215,s=.7,v=.85,rgb;
+const names="Black:000000,White:ffffff,Snow:fffafa,Ivory:fffff0,Cream:fffdd0,Beige:f5f5dc,Linen:faf0e6,Silver:c0c0c0,Light gray:d3d3d3,Gray:808080,Dim gray:555555,Charcoal:36454f,Slate:708090,Jet:222222,Red:ff0000,Crimson:dc143c,Scarlet:ff2400,Cherry:d2042d,Ruby:9b111e,Maroon:800000,Burgundy:800020,Wine:722f37,Brick:b22222,Rust:b7410e,Coral:ff7f50,Salmon:fa8072,Tomato:ff6347,Vermilion:e34234,Terracotta:e2725b,Orange:ff8c00,Tangerine:f28500,Apricot:fbceb1,Peach:ffcba4,Amber:ffbf00,Gold:ffd700,Mustard:e1ad01,Yellow:ffff00,Lemon:fff44f,Butter:fffd74,Khaki:c3b091,Tan:d2b48c,Sand:c2b280,Camel:c19a6b,Ochre:cc7722,Bronze:cd7f32,Copper:b87333,Sienna:a0522d,Brown:8b4513,Chocolate:5c3317,Coffee:6f4e37,Taupe:483c32,Olive:808000,Moss:8a9a5b,Sage:9caf88,Chartreuse:7fff00,Lime:32cd32,Green:008000,Kelly green:4cbb17,Emerald:50c878,Forest green:228b22,Hunter green:355e3b,Dark green:013220,Mint:98ff98,Seafoam:93e9be,Jade:00a86b,Teal:008080,Turquoise:40e0d0,Aqua:00ffff,Cerulean:007ba7,Sky blue:87ceeb,Baby blue:89cff0,Powder blue:b0e0e6,Steel blue:4682b4,Cornflower:6495ed,Azure:007fff,Cobalt:0047ab,Royal blue:4169e1,Blue:0000ff,Sapphire:0f52ba,Navy:000080,Midnight blue:191970,Denim:1560bd,Indigo:4b0082,Violet:8f00ff,Purple:800080,Plum:8e4585,Eggplant:614051,Amethyst:9966cc,Lavender:b57edc,Periwinkle:ccccff,Lilac:c8a2c8,Mauve:e0b0ff,Orchid:da70d6,Magenta:ff00ff,Fuchsia:ca2c92,Hot pink:ff69b4,Rose:ff007f,Raspberry:e30b5c,Pink:ffc0cb,Blush:de5d83,Dusty rose:dcae96".split(",").map(x=>x.split(":"));
+const hex2rgb=x=>[0,2,4].map(i=>parseInt(x.substr(i,2),16));
+const hsv=(h,s,v)=>[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))});
+function toHsv([r,g,b]){r/=255;g/=255;b/=255;const m=Math.max(r,g,b),d=m-Math.min(r,g,b);let H=d?m==r?(g-b)/d:m==g?(b-r)/d+2:(r-g)/d+4:0;return[(H*60+360)%360,m?d/m:0,m]}
+function lab(c){const[r,g,b]=c.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});
+const l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),q=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+return[.2104542553*l+.793617785*m-.0040720468*q,1.9779984951*l-2.428592205*m+.4505937099*q,.0259040371*l+.7827717662*m-.808675766*q]}
+const labs=names.map(n=>lab(hex2rgb(n[1])));
+const labels=["HEX","RGB","HSL","HSV","CMYK","OKLCH"],fields=labels.map(t=>{const d=document.createElement("div");d.className="row";d.innerHTML=`<b>${t}</b><input aria-label="${t}" readonly><button>Copy</button>`;$("list").append(d);const i=d.querySelector("input"),b=d.querySelector("button");
+b.onclick=async()=>{let ok=true;try{await navigator.clipboard.writeText(i.value)}catch(e){i.select();ok=document.execCommand("copy")}b.textContent=ok?"Copied":"Select it";setTimeout(()=>b.textContent="Copy",1200)};return i});
+fields[0].readOnly=false;
+fields[0].onchange=e=>{let x=e.target.value.trim().replace("#","");if(x.length==3)x=x.replace(/./g,"$&$&");if(/^[0-9a-f]{6}$/i.test(x))set(hex2rgb(x));else show()};
+function show(){const[r,g,b]=rgb,hex="#"+rgb.map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+const l=v*(1-s/2),sl=l>0&&l<1?(v-l)/Math.min(l,1-l):0,k=1-Math.max(r,g,b)/255,cmy=rgb.map(x=>k<1?Math.round((1-x/255-k)/(1-k)*100):0);
+const L=lab(rgb),C=Math.hypot(L[1],L[2]),H=C<.0005?0:(Math.atan2(L[2],L[1])*180/Math.PI+360)%360,P=x=>Math.round(x*100)+"%",D=Math.round(h)%360;
+[hex,`rgb(${r}, ${g}, ${b})`,`hsl(${D}, ${P(sl)}, ${P(l)})`,`hsv(${D}, ${P(s)}, ${P(v)})`,`cmyk(${cmy.join("%, ")}%, ${Math.round(k*100)}%)`,`oklch(${(L[0]*100).toFixed(1)}% ${C.toFixed(3)} ${H.toFixed(1)})`].forEach((t,i)=>fields[i].value=t);
+let best=0,bd=9;labs.forEach((n,i)=>{const d=Math.hypot(n[0]-L[0],n[1]-L[1],n[2]-L[2]);if(d<bd){bd=d;best=i}});
+$("name").textContent=names[best][0];
+$("sw").style.background=hex;$("sw").style.color=L[0]>.63?"#000":"#fff";extra()}
+function set(c){rgb=c;[h,s,v]=toHsv(c);draw();show()}
+function upd(){rgb=hsv(h,s,v);draw();show()}
+const W=$("wheel"),gl=W.getContext("webgl",{premultipliedAlpha:true}),N=480,M=240,R=178,O=236,I=196;
+let uh,us;
+function init(){const p=gl.createProgram();[[gl.VERTEX_SHADER,"attribute vec2 a;void main(){gl_Position=vec4(a,0,1);}"],[gl.FRAGMENT_SHADER,`precision highp float;uniform float h,S;
+vec3 hue(float t){return clamp(abs(fract(t+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);}
+float f(float x){return sqrt(max(x,0.));}
+void main(){vec2 p=vec2(gl_FragCoord.x,S-gl_FragCoord.y)*480./S-240.;float r=length(p),px=480./S;
+float ring=clamp((min(r-196.,236.-r))/px+.5,0.,1.);
+float disc=clamp((178.-r)/px+.5,0.,1.);
+vec3 c=hue(fract(atan(p.y,p.x)/6.2831853+.25));float al=ring;
+if(disc>0.){vec2 d=p/max(r,178.);float a=d.x,b=d.y,q=2.8284271;
+float X=(f(2.+a*a-b*b+q*a)-f(2.+a*a-b*b-q*a))/2.,Y=(f(2.-a*a+b*b+q*b)-f(2.-a*a+b*b-q*b))/2.;
+c=mix(vec3(1.),hue(h),clamp((X+1.)/2.,0.,1.))*clamp((1.-Y)/2.,0.,1.);al=disc;}
+float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5;
+gl_FragColor=vec4(clamp(c+n/255.,0.,1.)*al,al);}`]].forEach(([t,src])=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);gl.attachShader(p,o)});
+gl.linkProgram(p);gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const a=gl.getAttribLocation(p,"a");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);uh=gl.getUniformLocation(p,"h");us=gl.getUniformLocation(p,"S")}
+init();W.addEventListener("webglcontextlost",e=>e.preventDefault());W.addEventListener("webglcontextrestored",()=>{init();draw()});
+function d2s(a,b){const q=Math.SQRT2*2,f=x=>Math.sqrt(Math.max(0,x)),p=2+a*a-b*b,m=2-a*a+b*b;return[(f(p+q*a)-f(p-q*a))/2,(f(m+q*b)-f(m-q*b))/2]}
+function dot(id,x,y,c){const d=$(id);d.style.left=x/N*100+"%";d.style.top=y/N*100+"%";d.style.background=`rgb(${c})`}
+function draw(){const S=Math.round(W.clientWidth*(devicePixelRatio||1));if(!S)return;if(W.width!=S)W.width=W.height=S;
+gl.viewport(0,0,S,S);gl.uniform1f(uh,h/360);gl.uniform1f(us,S);gl.drawArrays(gl.TRIANGLES,0,3);
+const t=(h-90)*Math.PI/180;dot("hd",M+216*Math.cos(t),M+216*Math.sin(t),hsv(h,1,1));
+const X=2*s-1,Y=1-2*v;dot("sd",M+R*X*Math.sqrt(1-Y*Y/2),M+R*Y*Math.sqrt(1-X*X/2),rgb)}
+onresize=draw;
+let mode;
+function pos(e){const b=W.getBoundingClientRect();return[(e.clientX-b.left)/b.width*N-M,(e.clientY-b.top)/b.height*N-M]}
+function move(e){let[x,y]=pos(e);if(mode=="h")h=(Math.atan2(y,x)*180/Math.PI+450)%360;else{let a=x/R,b=y/R,r=Math.hypot(a,b);if(r>1){a/=r;b/=r}const[X,Y]=d2s(a,b);s=cl((X+1)/2);v=cl((1-Y)/2)}upd()}
+W.onpointerdown=e=>{const r=Math.hypot(...pos(e));if(r>O+10)return;mode=r>(R+I)/2?"h":"d";W.setPointerCapture(e.pointerId);move(e)};
+W.onpointermove=e=>{if(W.hasPointerCapture(e.pointerId))move(e)};
+W.onkeydown=e=>{const k={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,.02],ArrowDown:[0,-.02]}[e.key];if(!k)return;e.preventDefault();h=(h+k[0]+360)%360;v=cl(v+k[1]);upd()};
+let cur=0,sw;
+function slide(p){$("track").style.transform=`translateX(${-p*100}%)`;$("pill").style.transform=`translateX(calc(${p*100}% + ${p*4}px))`}
+$("t2").onclick=()=>tab(2);
+function fit(){$("view").style.height=$("p"+cur).offsetHeight+"px"}
+function tab(n){cur=n;[0,1,2].forEach(i=>{$("p"+i).inert=i!=n;$("t"+i).setAttribute("aria-selected",i==n)});$("view").scrollLeft=0;slide(n);fit()}
+const ro=new ResizeObserver(fit);ro.observe($("p0"));ro.observe($("p1"));ro.observe($("p2"));tab(0);
+addEventListener("pointerdown",e=>{sw=e.isPrimary&&!e.target.closest("#wheel,#img,button,input,label")?{x:e.clientX,y:e.clientY,d:0,on:false}:null});
+addEventListener("pointermove",e=>{if(!sw)return;const x=e.clientX-sw.x,y=e.clientY-sw.y;if(!sw.on){if(Math.abs(y)>10&&Math.abs(y)>Math.abs(x)){sw=null;return}if(Math.abs(x)<10)return;sw.on=true;document.body.classList.add("drag")}sw.d=x;slide(cl(cur-x/$("view").offsetWidth,0,2))});
+function end(e){if(!sw)return;document.body.classList.remove("drag");tab(e.type=="pointerup"&&Math.abs(sw.d)>50?cl(cur-Math.sign(sw.d),0,2):cur);sw=null}
+addEventListener("pointerup",end);addEventListener("pointercancel",end);
+$("t0").onclick=()=>tab(0);$("t1").onclick=()=>tab(1);
+const C=$("img"),c=C.getContext("2d",{willReadFrequently:true}),Lp=$("loupe"),lc=Lp.getContext("2d");
+function load(f){if(!f)return;const rd=new FileReader();rd.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height));C.width=i.width*k;C.height=i.height*k;c.drawImage(i,0,0,C.width,C.height);C.hidden=false;Lp.hidden=true;mainColors();$("hint").textContent="Drag across the image to pick a color."};i.onerror=()=>$("hint").textContent="That file couldn’t be opened. Try a JPG or PNG.";i.src=rd.result};rd.readAsDataURL(f)}
+$("file").onchange=e=>load(e.target.files[0]);
+onpaste=e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith("image/"));if(f){tab(1);load(f)}};
+function sample(e){const b=C.getBoundingClientRect(),p=C.parentNode.getBoundingClientRect(),x=cl(Math.floor((e.clientX-b.left)/b.width*C.width),0,C.width-1),y=cl(Math.floor((e.clientY-b.top)/b.height*C.height),0,C.height-1);
+set([...c.getImageData(x,y,1,1).data].slice(0,3));
+lc.clearRect(0,0,11,11);lc.drawImage(C,x-5,y-5,11,11,0,0,11,11);
+lc.strokeStyle="#fff";lc.lineWidth=.2;lc.strokeRect(5,5,1,1);
+Lp.hidden=false;Lp.style.left=cl(e.clientX-p.left-48,0,p.width-96)+"px";const t=e.clientY-p.top-130;Lp.style.top=(e.clientY<140?t+170:t)+"px"}
+C.onpointerdown=e=>{C.setPointerCapture(e.pointerId);sample(e)};
+C.onpointermove=e=>{if(C.hasPointerCapture(e.pointerId))sample(e)};
+const hx=c=>"#"+c.map(x=>Math.round(x).toString(16).padStart(2,"0")).join("").toUpperCase();
+function read(k){try{const a=JSON.parse(localStorage.getItem(k));return Array.isArray(a)?a.filter(x=>/^#[0-9A-F]{6}$/.test(x)):[]}catch(e){return[]}}
+function keep(k,a){try{localStorage.setItem(k,JSON.stringify(a))}catch(e){}}
+let saved=read("saved"),recent=read("recent"),timer,fg="#000000",bg="#FFFFFF";
+function chips(id,list){$(id).innerHTML=list.map(x=>`<button style="background:${x}" data-c="${x}" aria-label="${x}" title="${x}"></button>`).join("")}
+function extra(){const x=hx(rgb),turn=d=>hx(hsv((h+d+360)%360,s,v));
+chips("comp",[x,turn(180)]);chips("ana",[turn(-30),x,turn(30)]);chips("tri",[x,turn(120),turn(240)]);
+chips("shades",[-.75,-.5,-.25,0,.25,.5,.75].map(t=>hx(rgb.map(c=>c+((t>0?255:0)-c)*Math.abs(t)))));
+$("save").textContent=saved.includes(x)?"Remove color":"Save color";
+clearTimeout(timer);timer=setTimeout(()=>{recent=[x,...recent.filter(y=>y!=x)].slice(0,6);keep("recent",recent);chips("recent",recent)},900)}
+$("save").onclick=()=>{const x=hx(rgb);saved=saved.includes(x)?saved.filter(y=>y!=x):[...saved,x];keep("saved",saved);chips("saved",saved);extra()};
+$("view").addEventListener("click",e=>{const x=e.target.dataset.c;if(x)set(hex2rgb(x.slice(1)))});
+$("all").onclick=async e=>{const b=e.target,t=saved.join(", ");if(!t)return;try{await navigator.clipboard.writeText(t);b.textContent="Copied"}catch(err){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();b.textContent=document.execCommand("copy")?"Copied":"Couldn’t copy";a.remove()}setTimeout(()=>b.textContent="Copy all",1200)};
+function contrast(){const lum=x=>{const[r,g,b]=hex2rgb(x.slice(1)).map(c=>{c/=255;return c<=.04045?c/12.92:((c+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b+.05};
+const a=lum(fg),b=lum(bg),q=Math.max(a,b)/Math.min(a,b);$("demo").style.color=fg;$("demo").style.background=bg;
+$("ratio").textContent=`${fg} on ${bg}: ${(Math.floor(q*100)/100).toFixed(2)}:1. ${q>=7?"Excellent (AAA)":q>=4.5?"Good for body text (AA)":q>=3?"Large text only":"Hard to read"}.`}
+$("fg").onclick=()=>{fg=hx(rgb);contrast()};$("bg").onclick=()=>{bg=hx(rgb);contrast()};
+function mainColors(){const t=document.createElement("canvas"),q=t.getContext("2d");t.width=t.height=80;q.drawImage(C,0,0,80,80);const d=q.getImageData(0,0,80,80).data,m={};
+for(let i=0;i<d.length;i+=4){if(d[i+3]<128)continue;const k=(d[i]>>4)+","+(d[i+1]>>4)+","+(d[i+2]>>4),o=m[k]||(m[k]=[0,0,0,0]);o[0]+=d[i];o[1]+=d[i+1];o[2]+=d[i+2];o[3]++}
+const out=[];for(const o of Object.values(m).sort((a,b)=>b[3]-a[3])){const c=[0,1,2].map(i=>o[i]/o[3]),L=lab(c);if(out.every(p=>Math.hypot(...p.L.map((n,i)=>n-L[i]))>.12))out.push({c,L});if(out.length==6)break}
+chips("main",out.map(p=>hx(p.c)));$("auto").hidden=false}
+chips("saved",saved);chips("recent",recent);contrast();
+upd();
+</script></body></html>
